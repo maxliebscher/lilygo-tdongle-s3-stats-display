@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="320" viewBox="0 0 160 80">
+  <rect width="160" height="80" fill="#090604"/>
+  <text x="5" y="13" fill="#d0a060" font-family="Consolas,monospace" font-size="9" font-weight="700">SYSTEM</text>
+  <circle cx="142" cy="9" r="3" fill="#7aa06a"/>
+  <line x1="5" y1="18" x2="155" y2="18" stroke="#4b2b16"/>
+  <text x="5" y="33" fill="#d8c0a0" font-family="Consolas,monospace" font-size="9">CPU</text>
+  <rect x="36" y="25" width="82" height="9" rx="1" fill="#1b1008" stroke="#4b2b16"/>
+  <rect x="38" y="28" width="42" height="3" fill="#c2843d"/>
+  <text x="124" y="33" fill="#d8c0a0" font-family="Consolas,monospace" font-size="9">54%</text>
+  <text x="5" y="50" fill="#d8c0a0" font-family="Consolas,monospace" font-size="9">GPU</text>
+  <rect x="36" y="42" width="82" height="9" rx="1" fill="#1b1008" stroke="#4b2b16"/>
+  <rect x="38" y="45" width="15" height="3" fill="#8e9f62"/>
+  <text x="124" y="50" fill="#d8c0a0" font-family="Consolas,monospace" font-size="9">18%</text>
+  <text x="5" y="67" fill="#d8c0a0" font-family="Consolas,monospace" font-size="9">RAM</text>
+  <rect x="36" y="59" width="82" height="9" rx="1" fill="#1b1008" stroke="#4b2b16"/>
+  <rect x="38" y="62" width="58" height="3" fill="#a65c38"/>
+  <text x="124" y="67" fill="#d8c0a0" font-family="Consolas,monospace" font-size="9">71%</text>
+</svg>

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="320" viewBox="0 0 160 80">
+  <rect width="160" height="80" fill="#020202"/>
+  <text x="6" y="13" fill="#bebbb2" font-family="Consolas,monospace" font-size="9" font-weight="700">SYSTEM LOAD</text>
+  <text x="6" y="31" fill="#7f7b72" font-family="Consolas,monospace" font-size="8">CPU</text>
+  <text x="41" y="31" fill="#d6d2c8" font-family="Consolas,monospace" font-size="8">54%</text>
+  <rect x="72" y="25" width="78" height="5" fill="#181818"/>
+  <rect x="72" y="25" width="42" height="5" fill="#aaa69a"/>
+  <text x="6" y="49" fill="#7f7b72" font-family="Consolas,monospace" font-size="8">GPU</text>
+  <text x="41" y="49" fill="#d6d2c8" font-family="Consolas,monospace" font-size="8">18%</text>
+  <rect x="72" y="43" width="78" height="5" fill="#181818"/>
+  <rect x="72" y="43" width="15" height="5" fill="#77736a"/>
+  <text x="6" y="67" fill="#7f7b72" font-family="Consolas,monospace" font-size="8">RAM</text>
+  <text x="41" y="67" fill="#d6d2c8" font-family="Consolas,monospace" font-size="8">71%</text>
+  <rect x="72" y="61" width="78" height="5" fill="#181818"/>
+  <rect x="72" y="61" width="55" height="5" fill="#c0a060"/>
+</svg>

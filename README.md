@@ -1,0 +1,114 @@
+# LilyGO T-Dongle-S3 Stats Display
+
+System stats display firmware for the LilyGO T-Dongle-S3. The dongle connects
+to WiFi, polls a tiny local Windows HTTP agent, and renders CPU/GPU/RAM on the
+160x80 color TFT.
+
+This repository is intentionally the stats-only package. The build preset
+`stats_display` disables wake and public remote-wake polling.
+
+The reference hardware is the LilyGO T-Dongle-S3. Other ESP32 boards need
+different pins, display settings and possibly button logic.
+
+## What it does
+
+- Shows CPU, GPU and RAM percentages on the built-in color TFT.
+- Includes multiple button-switchable display skins.
+- Keeps the firmware non-blocking if the stats agent is unreachable.
+- Provides a local setup WiFi for WiFi and stats endpoint configuration.
+- Ships with a display diagnostic build for TFT bring-up.
+
+## Hardware
+
+- LilyGO T-Dongle-S3.
+- USB-C cable for flashing and power.
+- Windows PC on the same LAN for `scripts/wakestick-stats-agent.ps1`.
+
+## Quick start
+
+Install PlatformIO, then build:
+
+```powershell
+pio run -e stats_display
+```
+
+To flash, put the dongle into bootloader mode if normal upload fails:
+
+1. Unplug the dongle.
+2. Hold BOOT.
+3. Plug it back in.
+4. Release BOOT.
+5. Run:
+
+```powershell
+pio run -e stats_display -t upload
+```
+
+On first boot the dongle opens a setup WiFi named `WakeStick-Setup-XXXX`.
+Connect to it and open:
+
+```text
+http://192.168.4.1/
+```
+
+Enter WiFi and the stats endpoint.
+
+## Windows stats agent
+
+Start the agent on the PC you want to monitor:
+
+```powershell
+.\scripts\wakestick-stats-agent.ps1 -Token "CHANGE_ME_LONG_RANDOM_STATS_TOKEN"
+```
+
+Then configure the dongle:
+
+```text
+Stats URL:   http://YOUR-PC-LAN-IP:8765/stats
+Stats token: CHANGE_ME_LONG_RANDOM_STATS_TOKEN
+```
+
+CPU and RAM are usually reliable. GPU is best effort because Windows exposes
+different counters depending on driver and hardware.
+
+## Display
+
+The firmware is tuned for the LilyGO T-Dongle-S3 ST7735 160x80 TFT. Backlight
+defaults to 30 percent. A short BOOT press cycles display skins; a long press
+toggles the display.
+
+![Deep Violet Readable Bars](docs/display-mockups/10-deep-violet-readable-bars.svg)
+![Mono Data](docs/display-mockups/34-mono-data.svg)
+![Redline Instrument](docs/display-mockups/51-redline-instrument.svg)
+
+More renderings are in `docs/display-mockups`.
+
+## Brightness helper
+
+While connected to the dongle setup WiFi, you can change brightness from
+Windows:
+
+```powershell
+.\scripts\wakestick-display-brightness.ps1 -Brightness 30 -Url "http://192.168.4.1"
+```
+
+After normal WiFi setup, replace the URL with the dongle LAN IP.
+
+## Files you must keep private
+
+Never commit:
+
+- `include/local_secrets.h`
+- `wakestick-secret.txt`
+- `wakestick-provision-result.txt`
+- local logs
+
+Use `include/local_secrets.example.h` as a template only.
+
+## Useful checks before publishing changes
+
+```powershell
+pio run -e stats_display
+pio run -e diagnostic
+rg -n "CHANGE_ME|local_secrets.h|YOUR_REAL_DOMAIN|token" .
+```

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="320" viewBox="0 0 160 80">
+  <rect width="160" height="80" fill="#030107"/>
+  <text x="4" y="10" fill="#817097" font-family="Consolas,monospace" font-size="8">CPU</text>
+  <text x="4" y="28" fill="#c9c0df" font-family="Consolas,monospace" font-size="17" font-weight="700">54</text>
+  <text x="29" y="25" fill="#6652aa" font-family="Consolas,monospace" font-size="8">%</text>
+  <rect x="4" y="34" width="40" height="5" rx="1" fill="#10091c"/>
+  <rect x="4" y="34" width="22" height="5" rx="1" fill="#6652aa"/>
+  <text x="58" y="10" fill="#817097" font-family="Consolas,monospace" font-size="8">GPU</text>
+  <text x="58" y="28" fill="#c9c0df" font-family="Consolas,monospace" font-size="17" font-weight="700">18</text>
+  <text x="83" y="25" fill="#329f8c" font-family="Consolas,monospace" font-size="8">%</text>
+  <rect x="58" y="34" width="40" height="5" rx="1" fill="#10091c"/>
+  <rect x="58" y="34" width="8" height="5" rx="1" fill="#329f8c"/>
+  <text x="112" y="10" fill="#817097" font-family="Consolas,monospace" font-size="8">RAM</text>
+  <text x="112" y="28" fill="#c9c0df" font-family="Consolas,monospace" font-size="17" font-weight="700">71</text>
+  <text x="137" y="25" fill="#a8752d" font-family="Consolas,monospace" font-size="8">%</text>
+  <rect x="112" y="34" width="40" height="5" rx="1" fill="#10091c"/>
+  <rect x="112" y="34" width="29" height="5" rx="1" fill="#a8752d"/>
+  <line x1="4" y1="51" x2="156" y2="51" stroke="#261b39"/>
+  <text x="4" y="67" fill="#817097" font-family="Consolas,monospace" font-size="9">PC</text>
+  <text x="31" y="67" fill="#7bc9b5" font-family="Consolas,monospace" font-size="9">online</text>
+  <text x="93" y="67" fill="#817097" font-family="Consolas,monospace" font-size="9">30%</text>
+</svg>

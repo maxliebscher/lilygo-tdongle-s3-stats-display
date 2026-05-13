@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="320" viewBox="0 0 160 80">
+  <rect width="160" height="80" fill="#020208"/>
+  <rect x="4" y="5" width="152" height="70" rx="3" fill="#070711" stroke="#2b2a48"/>
+  <text x="9" y="17" fill="#9c92d8" font-family="Consolas,monospace" font-size="8" font-weight="700">NOIR SYS</text>
+  <text x="118" y="17" fill="#67b6a6" font-family="Consolas,monospace" font-size="8">ON</text>
+  <rect x="9" y="27" width="142" height="8" rx="1" fill="#11111f"/>
+  <rect x="9" y="27" width="77" height="8" rx="1" fill="#574ca0"/>
+  <rect x="9" y="43" width="142" height="8" rx="1" fill="#11111f"/>
+  <rect x="9" y="43" width="26" height="8" rx="1" fill="#3a9385"/>
+  <rect x="9" y="59" width="142" height="8" rx="1" fill="#11111f"/>
+  <rect x="9" y="59" width="101" height="8" rx="1" fill="#9e7443"/>
+  <text x="12" y="34" fill="#e1dcff" font-family="Consolas,monospace" font-size="7">CPU 54</text>
+  <text x="12" y="50" fill="#d7fff8" font-family="Consolas,monospace" font-size="7">GPU 18</text>
+  <text x="12" y="66" fill="#ffe7c2" font-family="Consolas,monospace" font-size="7">RAM 71</text>
+</svg>

@@ -1,0 +1,14 @@
+.pio/
+.vscode/.browse.c_cpp.db*
+.vscode/c_cpp_properties.json
+.vscode/launch.json
+.vscode/ipch/
+include/local_secrets.h
+wakestick-secret.txt
+wakestick-public-bookmark.txt
+wakestick-provision-result.txt
+wakestick-provision-summary.txt
+wakestick-*.log
+server/wakeup/config.php
+server/wakeup/wake-queue.json
+server/wakeup/wake-status.json
