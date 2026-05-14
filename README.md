@@ -78,9 +78,9 @@ defaults to 30 percent. A short BOOT press cycles display skins; a long press
 toggles the display.
 
 <p>
-  <img src="docs/display-mockups/10-deep-violet-readable-bars.svg" alt="Deep Violet Readable Bars" width="210">
-  <img src="docs/display-mockups/34-mono-data.svg" alt="Mono Data" width="210">
-  <img src="docs/display-mockups/51-redline-instrument.svg" alt="Redline Instrument" width="210">
+  <img src="docs/display-mockups/10-deep-violet-readable-bars.svg" alt="Deep Violet Readable Bars" width="260">
+  <img src="docs/display-mockups/34-mono-data.svg" alt="Mono Data" width="260">
+  <img src="docs/display-mockups/51-redline-instrument.svg" alt="Redline Instrument" width="260">
 </p>
 
 More renderings are in `docs/display-mockups`.
