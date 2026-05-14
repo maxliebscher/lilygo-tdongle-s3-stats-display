@@ -4,6 +4,9 @@ System stats display firmware for the LilyGO T-Dongle-S3. The dongle connects
 to WiFi, polls a tiny local Windows HTTP agent, and renders CPU/GPU/RAM on the
 160x80 color TFT.
 
+The current stats path is WiFi/LAN HTTP. It does not read system metrics over
+USB. USB is used for power and flashing.
+
 This repository is intentionally the stats-only package. The build preset
 `stats_display` disables wake and public remote-wake polling.
 
@@ -21,8 +24,8 @@ different pins, display settings and possibly button logic.
 ## Hardware
 
 - LilyGO T-Dongle-S3.
-- USB-C cable for flashing and power.
-- Windows PC on the same LAN for `scripts/wakestick-stats-agent.ps1`.
+- A free USB-A port. The dongle plugs in directly; a USB-A extension cable is optional.
+- Windows PC on the same WiFi/LAN for `scripts/wakestick-stats-agent.ps1`.
 
 ## Quick start
 
