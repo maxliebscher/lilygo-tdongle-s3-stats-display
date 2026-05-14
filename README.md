@@ -77,9 +77,11 @@ The firmware is tuned for the LilyGO T-Dongle-S3 ST7735 160x80 TFT. Backlight
 defaults to 30 percent. A short BOOT press cycles display skins; a long press
 toggles the display.
 
-![Deep Violet Readable Bars](docs/display-mockups/10-deep-violet-readable-bars.svg)
-![Mono Data](docs/display-mockups/34-mono-data.svg)
-![Redline Instrument](docs/display-mockups/51-redline-instrument.svg)
+<p>
+  <img src="docs/display-mockups/10-deep-violet-readable-bars.svg" alt="Deep Violet Readable Bars" width="210">
+  <img src="docs/display-mockups/34-mono-data.svg" alt="Mono Data" width="210">
+  <img src="docs/display-mockups/51-redline-instrument.svg" alt="Redline Instrument" width="210">
+</p>
 
 More renderings are in `docs/display-mockups`.
 
