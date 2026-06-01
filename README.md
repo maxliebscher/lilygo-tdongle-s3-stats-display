@@ -74,6 +74,20 @@ Stats token: CHANGE_ME_LONG_RANDOM_STATS_TOKEN
 CPU and RAM are usually reliable. GPU is best effort because Windows exposes
 different counters depending on driver and hardware.
 
+To start the stats agent automatically after Windows logon, install the
+scheduled task:
+
+```powershell
+.\scripts\install-wakestick-stats-agent-task.ps1 -RunNow
+```
+
+The starter reads `LOCAL_STATS_TOKEN` from `include/local_secrets.h`, so the
+token is not stored in the Task Scheduler arguments. Remove it with:
+
+```powershell
+.\scripts\install-wakestick-stats-agent-task.ps1 -Remove
+```
+
 ## Display
 
 The firmware is tuned for the LilyGO T-Dongle-S3 ST7735 160x80 TFT. Backlight
