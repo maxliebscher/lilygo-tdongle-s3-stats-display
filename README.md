@@ -88,6 +88,30 @@ token is not stored in the Task Scheduler arguments. Remove it with:
 .\scripts\install-wakestick-stats-agent-task.ps1 -Remove
 ```
 
+If your router, hotspot or local IP address changes often, use the runner:
+
+```powershell
+.\scripts\wakestick-stats-runner.cmd
+```
+
+It starts the agent when needed, discovers the dongle on the current subnet,
+updates the dongle's stats URL and adds a tray menu with Copy URL, Restart and
+Exit. Console-only mode:
+
+```powershell
+.\scripts\wakestick-stats-runner.ps1 -CliOnly
+```
+
+For a one-shot health check without starting another agent or updating the
+dongle, run:
+
+```powershell
+.\scripts\wakestick-stats-runner.ps1 -Once -NoStart -NoDongleUpdate
+```
+
+The runner also handles a disconnected dongle cleanly and reports it as not
+found instead of failing under PowerShell StrictMode.
+
 ## Display
 
 The firmware is tuned for the LilyGO T-Dongle-S3 ST7735 160x80 TFT. Backlight
