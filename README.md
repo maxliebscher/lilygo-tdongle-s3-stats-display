@@ -74,6 +74,10 @@ Stats token: CHANGE_ME_LONG_RANDOM_STATS_TOKEN
 CPU and RAM are usually reliable. GPU is best effort because Windows exposes
 different counters depending on driver and hardware.
 
+The agent remains listening after Windows logon, but blocks while no client is
+connected. System counters are refreshed only after an authorized stats request,
+so a disconnected dongle does not cause continuous background CPU usage.
+
 To start the stats agent automatically after Windows logon, install the
 scheduled task:
 

@@ -153,16 +153,10 @@ Update-StatsCache
 
 try {
     while ($true) {
-        if (((Get-Date) - $lastStatsRefresh).TotalSeconds -ge 5) {
-            Update-StatsCache
-        }
-
-        if (-not $listener.Pending()) {
-            Start-Sleep -Milliseconds 100
-            continue
-        }
-
+        # Block until a client connects. This keeps the autostart agent effectively
+        # idle when no dongle is present instead of polling and collecting stats.
         $client = $listener.AcceptTcpClient()
+        $refreshAfterResponse = $false
         try {
             $stream = $client.GetStream()
             $request = Read-HttpRequest -Stream $stream
@@ -181,6 +175,7 @@ try {
                 continue
             }
 
+            $refreshAfterResponse = (((Get-Date) - $lastStatsRefresh).TotalSeconds -ge 5)
             Write-HttpResponse -Stream $stream -Status 200 -Reason "OK" -Body $cachedBody
         } catch {
             try {
@@ -189,6 +184,11 @@ try {
             }
         } finally {
             $client.Close()
+            if ($refreshAfterResponse) {
+                # Refresh after responding so a slow performance-counter sample
+                # never delays the dongle's HTTP request.
+                Update-StatsCache
+            }
         }
     }
 } finally {
