@@ -50,8 +50,10 @@ static const char *DEFAULT_STATS_TOKEN = "";
 static const char *DEFAULT_REMOTE_WAKE_URL = "";
 static const char *DEFAULT_REMOTE_WAKE_DEVICE_TOKEN = "";
 
-// For first bring-up. Safer long-term: pin the CA certificate instead of setInsecure().
-static const bool REMOTE_WAKE_ALLOW_INSECURE_TLS = true;
+// Pin the CA certificate for TLS verification instead of setInsecure().
+static const bool REMOTE_WAKE_ALLOW_INSECURE_TLS = false;
+// Set to the PEM-encoded root CA certificate for REMOTE_WAKE_URL (or define in local_secrets.h).
+static const char *REMOTE_WAKE_ROOT_CA_PEM = nullptr;
 // ======================================================================
 
 static constexpr uint8_t WIFI_PROFILE_COUNT = 16;
@@ -510,7 +512,17 @@ String setupApSsid() {
 }
 
 String setupApPassword() {
-  return "";
+  static String cachedPassword;
+  if (cachedPassword.length() == 0) {
+    static const char kAlphabet[] = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+    constexpr size_t kAlphabetLen = sizeof(kAlphabet) - 1;
+    constexpr size_t kPassLen = 12;
+    cachedPassword.reserve(kPassLen);
+    for (size_t i = 0; i < kPassLen; i++) {
+      cachedPassword += kAlphabet[esp_random() % kAlphabetLen];
+    }
+  }
+  return cachedPassword;
 }
 
 struct PingProbeResult {
@@ -1083,6 +1095,11 @@ void pollRemoteWake() {
   WiFiClientSecure secureClient;
   if (REMOTE_WAKE_ALLOW_INSECURE_TLS) {
     secureClient.setInsecure();
+  } else if (REMOTE_WAKE_ROOT_CA_PEM != nullptr && strlen(REMOTE_WAKE_ROOT_CA_PEM) > 0) {
+    secureClient.setCACert(REMOTE_WAKE_ROOT_CA_PEM);
+  } else {
+    Serial.println(F("Remote wake poll aborted: REMOTE_WAKE_ROOT_CA_PEM is not configured."));
+    return;
   }
 
   HTTPClient http;
@@ -2249,7 +2266,7 @@ String formInput(const String &label, const String &name, const String &value,
 }
 
 void handleConfigGet() {
-  if (!configMode && !requestIsAuthenticated()) {
+  if ((!configMode || (webTokenConfigured() && !webTokenLooksDefault())) && !requestIsAuthenticated()) {
     sendAuthFailure();
     return;
   }
@@ -2273,50 +2290,93 @@ void handleConfigGet() {
   html += F("<section>");
   for (uint8_t i = 0; i < WIFI_PROFILE_COUNT; i++) {
     html += formInput(String("WLAN ") + (i + 1) + " SSID", indexedKey("ssid", i), settings.wifiSsid[i], "text", "gespeichertes WLAN");
-    html += formInput(String("WLAN ") + (i + 1) + " Passwort", indexedKey("pass", i), settings.wifiPassword[i], "password");
+    html += formInput(
+      String("WLAN ") + (i + 1) + " Passwort",
+      indexedKey("pass", i),
+      "",
+      "password",
+      settings.wifiPassword[i].length() > 0 ? "(gespeichert - leer lassen zum Behalten)" : ""
+    );
   }
   html += F("</section><section>");
   html += formInput("Ziel MAC", "mac", settings.targetMac == DEFAULT_TARGET_MAC ? "" : settings.targetMac, "text", "AA:BB:CC:DD:EE:FF");
   html += formInput("Ziel IP/Hostname", "host", settings.targetHost == DEFAULT_TARGET_HOST ? "" : settings.targetHost, "text", "192.168.178.50");
   html += formInput("Broadcast IP", "bcast", settings.broadcastIp, "text", "192.168.178.255");
-  html += formInput("Web Token", "webtok", settings.webToken == DEFAULT_WEB_TOKEN ? "" : settings.webToken, "text", "lang-und-zufaellig");
+  html += formInput(
+    "Web Token",
+    "webtok",
+    "",
+    "password",
+    (webTokenConfigured() && !webTokenLooksDefault()) ? "(gespeichert - leer lassen zum Behalten)" : "lang-und-zufaellig"
+  );
   html += F("</section><section>");
   html += formInput("Public Wake URL", "remoteurl", settings.remoteWakeUrl, "url", "https://example.com/wakeup/?mode=poll");
-  html += formInput("Public Wake Device Token", "remotetok", settings.remoteWakeDeviceToken, "text");
+  html += formInput(
+    "Public Wake Device Token",
+    "remotetok",
+    "",
+    "password",
+    settings.remoteWakeDeviceToken.length() > 0 ? "(gespeichert - leer lassen zum Behalten)" : ""
+  );
   html += formInput("Stats URL", "statsurl", settings.statsUrl, "url", "http://192.168.178.50:8765/stats");
-  html += formInput("Stats Token", "statstok", settings.statsToken, "text");
+  html += formInput(
+    "Stats Token",
+    "statstok",
+    "",
+    "password",
+    settings.statsToken.length() > 0 ? "(gespeichert - leer lassen zum Behalten)" : ""
+  );
   html += F("</section><button type=\"submit\">Speichern und neu starten</button></form></main></body></html>");
   server.send(200, "text/html", html);
 }
 
 void handleConfigPost() {
-  if (!configMode && !requestIsAuthenticated()) {
+  if ((!configMode || (webTokenConfigured() && !webTokenLooksDefault())) && !requestIsAuthenticated()) {
     sendAuthFailure();
     return;
   }
 
   for (uint8_t i = 0; i < WIFI_PROFILE_COUNT; i++) {
-    settings.wifiSsid[i] = server.arg(indexedKey("ssid", i));
-    settings.wifiPassword[i] = server.arg(indexedKey("pass", i));
-    settings.wifiSsid[i].trim();
+    String submittedSsid = server.arg(indexedKey("ssid", i));
+    String submittedPass = server.arg(indexedKey("pass", i));
+    submittedSsid.trim();
+    if (submittedSsid.length() == 0) {
+      settings.wifiSsid[i] = "";
+      settings.wifiPassword[i] = "";
+    } else {
+      settings.wifiSsid[i] = submittedSsid;
+      if (submittedPass.length() > 0) {
+        settings.wifiPassword[i] = submittedPass;
+      }
+    }
   }
   settings.targetMac = server.arg("mac");
   settings.targetHost = server.arg("host");
   settings.broadcastIp = server.arg("bcast");
-  settings.webToken = server.arg("webtok");
+  String submittedWebToken = server.arg("webtok");
   settings.remoteWakeUrl = server.arg("remoteurl");
-  settings.remoteWakeDeviceToken = server.arg("remotetok");
+  String submittedRemoteToken = server.arg("remotetok");
   settings.statsUrl = server.arg("statsurl");
-  settings.statsToken = server.arg("statstok");
+  String submittedStatsToken = server.arg("statstok");
 
   settings.targetMac.trim();
   settings.targetHost.trim();
   settings.broadcastIp.trim();
-  settings.webToken.trim();
+  submittedWebToken.trim();
   settings.remoteWakeUrl.trim();
-  settings.remoteWakeDeviceToken.trim();
+  submittedRemoteToken.trim();
   settings.statsUrl.trim();
-  settings.statsToken.trim();
+  submittedStatsToken.trim();
+
+  if (submittedWebToken.length() > 0) {
+    settings.webToken = submittedWebToken;
+  }
+  if (submittedRemoteToken.length() > 0) {
+    settings.remoteWakeDeviceToken = submittedRemoteToken;
+  }
+  if (submittedStatsToken.length() > 0) {
+    settings.statsToken = submittedStatsToken;
+  }
 
   if (settings.broadcastIp.length() == 0) {
     settings.broadcastIp = DEFAULT_BROADCAST_IP;
@@ -2540,10 +2600,6 @@ void loop() {
   const uint32_t now = millis();
 
   connectWifiIfNeeded();
-  if (!configMode && WiFi.status() != WL_CONNECTED && now - bootMs > WIFI_SETUP_FALLBACK_MS) {
-    Serial.println(F("WiFi fallback: starting setup access point."));
-    startConfigPortal();
-  }
   server.handleClient();
   if (configMode) {
     dnsServer.processNextRequest();
