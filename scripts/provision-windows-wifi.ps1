@@ -1,5 +1,6 @@
 param(
-    [string]$SetupSsid = "WakeStick-Setup-70A4",
+    [string]$SetupSsid = "",
+    [string]$SetupPassword = "",
     [string]$SetupUrl = "http://192.168.4.1/config",
     [int]$MaxProfiles = 16,
     [string]$TargetMac = "",
@@ -165,16 +166,29 @@ function Get-CurrentWirelessTargetInfo {
     return $null
 }
 
-function Ensure-OpenWifiProfile {
-    param([string]$Ssid)
+function Ensure-SetupWifiProfile {
+    param(
+        [string]$Ssid,
+        [string]$Passphrase
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Ssid)) {
+        throw "Setup SSID is required."
+    }
+    if ([string]::IsNullOrWhiteSpace($Passphrase) -or $Passphrase.Length -lt 8) {
+        throw "Setup WPA2 passphrase must be at least 8 characters."
+    }
+
+    $escapedSsid = [System.Security.SecurityElement]::Escape($Ssid)
+    $escapedPass = [System.Security.SecurityElement]::Escape($Passphrase)
 
     $profileXml = @"
 <?xml version="1.0"?>
 <WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1">
-  <name>$Ssid</name>
+  <name>$escapedSsid</name>
   <SSIDConfig>
     <SSID>
-      <name>$Ssid</name>
+      <name>$escapedSsid</name>
     </SSID>
   </SSIDConfig>
   <connectionType>ESS</connectionType>
@@ -182,21 +196,45 @@ function Ensure-OpenWifiProfile {
   <MSM>
     <security>
       <authEncryption>
-        <authentication>open</authentication>
-        <encryption>none</encryption>
+        <authentication>WPA2PSK</authentication>
+        <encryption>AES</encryption>
         <useOneX>false</useOneX>
       </authEncryption>
+      <sharedKey>
+        <keyType>passPhrase</keyType>
+        <protected>false</protected>
+        <keyMaterial>$escapedPass</keyMaterial>
+      </sharedKey>
     </security>
   </MSM>
 </WLANProfile>
 "@
 
-    $path = Join-Path $env:TEMP "wakestick-open-wifi-profile.xml"
+    $path = Join-Path $env:TEMP ("wakestick-wpa2-wifi-profile-" + [guid]::NewGuid().ToString("N") + ".xml")
     Set-Content -LiteralPath $path -Value $profileXml -Encoding UTF8
     try {
         Invoke-Netsh wlan add profile filename="$path" | Out-Null
     } finally {
         Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Test-WakeStickSetupTarget {
+    param(
+        [string]$ExpectedSsid,
+        [string]$BaseUrl = "http://192.168.4.1/"
+    )
+
+    $ifaceOutput = (& netsh wlan show interfaces 2>&1) | Out-String
+    $ssidMatch = [regex]::Match($ifaceOutput, '(?m)^\s*SSID\s*:\s*(.+?)\s*$')
+    if (-not $ssidMatch.Success -or $ssidMatch.Groups[1].Value.Trim() -ne $ExpectedSsid) {
+        throw "Refusing to send WiFi credentials: active WLAN SSID does not match expected setup AP '$ExpectedSsid'."
+    }
+
+    $response = Invoke-WebRequest -UseBasicParsing -Uri $BaseUrl -TimeoutSec 5
+    $html = [string]$response.Content
+    if ($response.StatusCode -ne 200 -or $html -notmatch 'Workstation Dongle Setup' -or $html -notmatch 'action="/config"') {
+        throw "Refusing to send WiFi credentials: target at $BaseUrl did not verify as the WakeStick setup portal."
     }
 }
 
@@ -315,8 +353,22 @@ for ($i = 0; $i -lt $savedProfiles.Count -and $i -lt $MaxProfiles; $i++) {
     }
 }
 
-Write-Host "Connecting to setup WiFi '$SetupSsid'..."
-Ensure-OpenWifiProfile -Ssid $SetupSsid
+if ([string]::IsNullOrWhiteSpace($SetupSsid)) {
+    $SetupSsid = (Read-Host "Enter the WakeStick setup SSID shown on the dongle (e.g. WakeStick-Setup-XXXX)").Trim()
+}
+if ([string]::IsNullOrWhiteSpace($SetupSsid)) {
+    throw "Setup SSID is required."
+}
+
+if ([string]::IsNullOrWhiteSpace($SetupPassword)) {
+    $SetupPassword = (Read-Host "Enter the WPA2 setup passphrase shown on the dongle").Trim()
+}
+if ([string]::IsNullOrWhiteSpace($SetupPassword) -or $SetupPassword.Length -lt 8) {
+    throw "A valid WPA2 setup passphrase (at least 8 characters) is required."
+}
+
+Write-Host "Connecting to WPA2 setup WiFi '$SetupSsid'..."
+Ensure-SetupWifiProfile -Ssid $SetupSsid -Passphrase $SetupPassword
 Invoke-Netsh wlan connect name="$SetupSsid" ssid="$SetupSsid" | Out-Null
 
 if (-not (Wait-ForHttp -Url "http://192.168.4.1/" -Seconds 40)) {
@@ -397,6 +449,8 @@ foreach ($name in @("mac", "host", "webtok")) {
         }
     }
 }
+
+Test-WakeStickSetupTarget -ExpectedSsid $SetupSsid -BaseUrl "http://192.168.4.1/"
 
 Write-Host "Sending configuration to WakeStick..."
 Invoke-WebRequest -UseBasicParsing -Uri $SetupUrl -Method Post -Body $form -TimeoutSec 15 | Out-Null

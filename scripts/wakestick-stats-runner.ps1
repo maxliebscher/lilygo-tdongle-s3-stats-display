@@ -218,21 +218,15 @@ function Test-DongleStatus {
 }
 
 function Find-DongleBaseUrl {
+    if ([string]::IsNullOrWhiteSpace($DongleUrl)) {
+        return ""
+    }
+
+    # Only contact the explicitly configured dongle URL / mDNS hostname.
+    # Never broadcast X-Auth-Token across arbitrary subnet hosts.
     $direct = Test-DongleStatus $DongleUrl
     if ($direct.Ok) {
         return $DongleUrl.TrimEnd('/')
-    }
-
-    foreach ($hostAddress in Get-SubnetScanHosts) {
-        if (-not (Test-TcpPort -HostName $hostAddress -PortNumber 80 -TimeoutMs 80)) {
-            continue
-        }
-
-        $candidate = "http://$hostAddress"
-        $probe = Test-DongleStatus $candidate
-        if ($probe.Ok) {
-            return $candidate
-        }
     }
 
     return ""
