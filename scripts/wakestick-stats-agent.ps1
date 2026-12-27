@@ -60,38 +60,78 @@ function Get-Stats {
     }
 }
 
+function Read-BoundedLine {
+    param(
+        [System.IO.StreamReader]$Reader,
+        [int]$MaxLength = 4096
+    )
+
+    $sb = [System.Text.StringBuilder]::new()
+    while ($true) {
+        $ch = $Reader.Read()
+        if ($ch -eq -1) {
+            if ($sb.Length -eq 0) {
+                return $null
+            }
+            return $sb.ToString()
+        }
+        if ($ch -eq 10) {
+            if ($sb.Length -gt 0 -and $sb[$sb.Length - 1] -eq "`r") {
+                $sb.Length -= 1
+            }
+            return $sb.ToString()
+        }
+        if ($sb.Length -ge $MaxLength) {
+            throw [System.IO.InvalidDataException]::new("HTTP line exceeds maximum length")
+        }
+        [void]$sb.Append([char]$ch)
+    }
+}
+
 function Read-HttpRequest {
     param([System.IO.Stream]$Stream)
 
-    $reader = [System.IO.StreamReader]::new($Stream, [System.Text.Encoding]::ASCII, $false, 1024, $true)
-    $requestLine = $reader.ReadLine()
-    if ([string]::IsNullOrWhiteSpace($requestLine)) {
-        return $null
-    }
+    $maxHeaders = 32
+    $maxLineLength = 4096
 
-    $headers = @{}
-    while ($true) {
-        $line = $reader.ReadLine()
-        if ([string]::IsNullOrEmpty($line)) {
-            break
+    try {
+        $reader = [System.IO.StreamReader]::new($Stream, [System.Text.Encoding]::ASCII, $false, 1024, $true)
+        $requestLine = Read-BoundedLine -Reader $reader -MaxLength $maxLineLength
+        if ([string]::IsNullOrWhiteSpace($requestLine)) {
+            return $null
         }
-        $separator = $line.IndexOf(':')
-        if ($separator -gt 0) {
-            $name = $line.Substring(0, $separator).Trim().ToLowerInvariant()
-            $value = $line.Substring($separator + 1).Trim()
-            $headers[$name] = $value
+
+        $headers = @{}
+        $headerCount = 0
+        while ($true) {
+            $line = Read-BoundedLine -Reader $reader -MaxLength $maxLineLength
+            if ([string]::IsNullOrEmpty($line)) {
+                break
+            }
+            $headerCount++
+            if ($headerCount -gt $maxHeaders) {
+                return $null
+            }
+            $separator = $line.IndexOf(':')
+            if ($separator -gt 0) {
+                $name = $line.Substring(0, $separator).Trim().ToLowerInvariant()
+                $value = $line.Substring($separator + 1).Trim()
+                $headers[$name] = $value
+            }
         }
-    }
 
-    $parts = $requestLine -split ' '
-    if ($parts.Count -lt 2) {
+        $parts = $requestLine -split ' '
+        if ($parts.Count -lt 2) {
+            return $null
+        }
+
+        return [pscustomobject]@{
+            Method = $parts[0]
+            Target = $parts[1]
+            Headers = $headers
+        }
+    } catch {
         return $null
-    }
-
-    return [pscustomobject]@{
-        Method = $parts[0]
-        Target = $parts[1]
-        Headers = $headers
     }
 }
 
@@ -156,9 +196,13 @@ try {
         # Block until a client connects. This keeps the autostart agent effectively
         # idle when no dongle is present instead of polling and collecting stats.
         $client = $listener.AcceptTcpClient()
+        $client.ReceiveTimeout = 2000
+        $client.SendTimeout = 2000
         $refreshAfterResponse = $false
         try {
             $stream = $client.GetStream()
+            $stream.ReadTimeout = 2000
+            $stream.WriteTimeout = 2000
             $request = Read-HttpRequest -Stream $stream
             if ($null -eq $request) {
                 continue
