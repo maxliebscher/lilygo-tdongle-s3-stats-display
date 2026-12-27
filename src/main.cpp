@@ -223,6 +223,7 @@ bool screenEnabled = true;
 bool displayInitialized = false;
 uint8_t displayBrightnessPercent = LCD_DEFAULT_BRIGHTNESS_PERCENT;
 bool configMode = false;
+bool forceSetupMode = false;
 bool wifiMultiConfigured = false;
 bool mdnsStarted = false;
 bool displayDirty = true;
@@ -400,6 +401,8 @@ void loadSettings() {
   settings.statsToken = preferences.getString("statstok", DEFAULT_STATS_TOKEN);
   settings.remoteWakeUrl = preferences.getString("remoteurl", DEFAULT_REMOTE_WAKE_URL);
   settings.remoteWakeDeviceToken = preferences.getString("remotetok", DEFAULT_REMOTE_WAKE_DEVICE_TOKEN);
+  const uint8_t savedBrightness = preferences.getUChar("bright", LCD_DEFAULT_BRIGHTNESS_PERCENT);
+  displayBrightnessPercent = savedBrightness <= 100 ? savedBrightness : LCD_DEFAULT_BRIGHTNESS_PERCENT;
   preferences.end();
 }
 
@@ -417,32 +420,37 @@ void saveSettings() {
   preferences.putString("statstok", settings.statsToken);
   preferences.putString("remoteurl", settings.remoteWakeUrl);
   preferences.putString("remotetok", settings.remoteWakeDeviceToken);
+  preferences.putUChar("bright", displayBrightnessPercent);
   preferences.end();
 }
 
 void applyCompiledLocalSecrets() {
   const String generation = LOCAL_SECRET_GENERATION;
+  if (generation.length() == 0) {
+    return;
+  }
 
   preferences.begin("cfg", true);
   const String storedGeneration = preferences.getString("localgen", "");
   preferences.end();
 
-  bool changed = false;
-  const bool importWifiProfiles = generation.length() > 0 && storedGeneration != generation;
-
-  if (importWifiProfiles) {
-    for (uint8_t i = 0; i < WIFI_PROFILE_COUNT; i++) {
-      settings.wifiSsid[i] = "";
-      settings.wifiPassword[i] = "";
-    }
-
-    const uint8_t profileCount = min(static_cast<uint8_t>(WIFI_PROFILE_COUNT), static_cast<uint8_t>(LOCAL_WIFI_PROFILE_COUNT));
-    for (uint8_t i = 0; i < profileCount; i++) {
-      settings.wifiSsid[i] = LOCAL_WIFI_PROFILES[i].ssid;
-      settings.wifiPassword[i] = LOCAL_WIFI_PROFILES[i].password;
-    }
-    changed = true;
+  if (storedGeneration == generation) {
+    return;
   }
+
+  bool changed = false;
+
+  for (uint8_t i = 0; i < WIFI_PROFILE_COUNT; i++) {
+    settings.wifiSsid[i] = "";
+    settings.wifiPassword[i] = "";
+  }
+
+  const uint8_t profileCount = min(static_cast<uint8_t>(WIFI_PROFILE_COUNT), static_cast<uint8_t>(LOCAL_WIFI_PROFILE_COUNT));
+  for (uint8_t i = 0; i < profileCount; i++) {
+    settings.wifiSsid[i] = LOCAL_WIFI_PROFILES[i].ssid;
+    settings.wifiPassword[i] = LOCAL_WIFI_PROFILES[i].password;
+  }
+  changed = true;
 
   auto applyLocalValue = [&](String &setting, const char *localValue) {
     if (strlen(localValue) > 0 && setting != localValue) {
@@ -476,24 +484,19 @@ void applyCompiledLocalSecrets() {
     applyLocalValue(settings.statsToken, LOCAL_STATS_TOKEN);
   }
 
-  if (!changed) {
-    return;
+  if (changed) {
+    saveSettings();
   }
 
-  saveSettings();
-  if (generation.length() > 0) {
-    preferences.begin("cfg", false);
-    preferences.putString("localgen", generation);
-    preferences.end();
-    Serial.printf("Applied compiled local configuration generation %s\n", generation.c_str());
-  } else {
-    Serial.println(F("Applied compiled local configuration."));
-  }
+  preferences.begin("cfg", false);
+  preferences.putString("localgen", generation);
+  preferences.end();
+  Serial.printf("Applied compiled local configuration generation %s\n", generation.c_str());
 }
 
 bool hasAnyWifiProfile() {
   for (uint8_t i = 0; i < WIFI_PROFILE_COUNT; i++) {
-    if (settings.wifiSsid[i].length() > 0) {
+    if (settings.wifiSsid[i].length() > 0 && settings.wifiSsid[i] != DEFAULT_WIFI_SSID) {
       return true;
     }
   }
@@ -512,6 +515,11 @@ String setupApSsid() {
 }
 
 String setupApPassword() {
+#ifdef LOCAL_SETUP_AP_PASSWORD
+  if (strlen(LOCAL_SETUP_AP_PASSWORD) >= 8) {
+    return String(LOCAL_SETUP_AP_PASSWORD);
+  }
+#endif
   static String cachedPassword;
   if (cachedPassword.length() == 0) {
     static const char kAlphabet[] = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
@@ -653,29 +661,34 @@ bool requestIsAuthenticated() {
     return true;
   }
 
+  if (webTokenLooksDefault()) {
+    return false;
+  }
+
   if (sessionIsValid()) {
     return true;
   }
 
-  if (server.hasArg("token") && server.arg("token") == WEB_TOKEN) {
+  const String expectedToken(WEB_TOKEN);
+  if (server.hasArg("token") && constantTimeEquals(server.arg("token"), expectedToken)) {
     return true;
   }
 
-  if (server.hasHeader("X-Auth-Token") && server.header("X-Auth-Token") == WEB_TOKEN) {
+  if (server.hasHeader("X-Auth-Token") && constantTimeEquals(server.header("X-Auth-Token"), expectedToken)) {
     return true;
   }
 
   if (server.hasHeader("Authorization")) {
     const String header = server.header("Authorization");
-    const String expected = String("Bearer ") + WEB_TOKEN;
-    return header == expected;
+    const String expected = String("Bearer ") + expectedToken;
+    return constantTimeEquals(header, expected);
   }
 
   return false;
 }
 
 String authHiddenInput() {
-  if (!webTokenConfigured() || sessionIsValid()) {
+  if (!webTokenConfigured() || webTokenLooksDefault() || sessionIsValid()) {
     return "";
   }
   return String("<input type=\"hidden\" name=\"token\" value=\"") + htmlEscape(WEB_TOKEN) + "\">";
@@ -749,7 +762,9 @@ bool pingTargetHost() {
   config.data_size = 16;
   config.target_addr = pingAddress;
 
-  PingProbeResult result;
+  static PingProbeResult result;
+  result.done = false;
+  result.success = false;
   esp_ping_callbacks_t callbacks = {};
   callbacks.cb_args = &result;
   callbacks.on_ping_success = onTargetPingSuccess;
@@ -771,6 +786,10 @@ bool pingTargetHost() {
   }
 
   esp_ping_stop(handle);
+  const uint32_t stopWaitMs = millis();
+  while (!result.done && millis() - stopWaitMs < 200) {
+    delay(5);
+  }
   esp_ping_delete_session(handle);
   return result.success;
 }
@@ -1098,7 +1117,14 @@ void pollRemoteWake() {
   } else if (REMOTE_WAKE_ROOT_CA_PEM != nullptr && strlen(REMOTE_WAKE_ROOT_CA_PEM) > 0) {
     secureClient.setCACert(REMOTE_WAKE_ROOT_CA_PEM);
   } else {
-    Serial.println(F("Remote wake poll aborted: REMOTE_WAKE_ROOT_CA_PEM is not configured."));
+    static bool warnedMissingCaCert = false;
+    if (!warnedMissingCaCert) {
+      Serial.println(F("Remote wake poll aborted: REMOTE_WAKE_ROOT_CA_PEM is not configured."));
+      warnedMissingCaCert = true;
+    }
+    if (reportStatus) {
+      rememberRemoteStatusReport();
+    }
     return;
   }
 
@@ -2179,10 +2205,10 @@ void handleButton() {
 }
 
 String tokenQuerySuffix() {
-  if (!webTokenConfigured() || sessionIsValid()) {
+  if (!webTokenConfigured() || webTokenLooksDefault() || sessionIsValid()) {
     return "";
   }
-  return String("?token=") + WEB_TOKEN;
+  return String("?token=") + urlEncode(WEB_TOKEN);
 }
 
 void handleLoginGet() {
@@ -2222,7 +2248,7 @@ void handleLoginPost() {
     return;
   }
 
-  if (!server.hasArg("token") || !constantTimeEquals(server.arg("token"), WEB_TOKEN)) {
+  if (webTokenLooksDefault() || !server.hasArg("token") || !constantTimeEquals(server.arg("token"), WEB_TOKEN)) {
     server.sendHeader("Location", "/login?failed=1", true);
     server.send(303, "text/plain", "Login failed");
     return;
@@ -2265,8 +2291,18 @@ String formInput(const String &label, const String &name, const String &value,
   return html;
 }
 
+bool configAccessAllowed() {
+  if (requestIsAuthenticated()) {
+    return true;
+  }
+  if (!webTokenConfigured()) {
+    return true;
+  }
+  return configMode && (settingsNeedSetup() || forceSetupMode || webTokenLooksDefault());
+}
+
 void handleConfigGet() {
-  if ((!configMode || (webTokenConfigured() && !webTokenLooksDefault())) && !requestIsAuthenticated()) {
+  if (!configAccessAllowed()) {
     sendAuthFailure();
     return;
   }
@@ -2287,6 +2323,7 @@ void handleConfigGet() {
   html += F("<section><h1>Workstation Dongle Setup</h1>");
   html += F("<p>Diese Werte werden im Flash des Dongles gespeichert. Der Dongle nimmt spaeter automatisch ein sichtbares bekanntes WLAN.</p></section>");
   html += F("<form method=\"post\" action=\"/config\">");
+  html += authHiddenInput();
   html += F("<section>");
   for (uint8_t i = 0; i < WIFI_PROFILE_COUNT; i++) {
     html += formInput(String("WLAN ") + (i + 1) + " SSID", indexedKey("ssid", i), settings.wifiSsid[i], "text", "gespeichertes WLAN");
@@ -2331,7 +2368,7 @@ void handleConfigGet() {
 }
 
 void handleConfigPost() {
-  if ((!configMode || (webTokenConfigured() && !webTokenLooksDefault())) && !requestIsAuthenticated()) {
+  if (!configAccessAllowed()) {
     sendAuthFailure();
     return;
   }
@@ -2431,7 +2468,7 @@ void handleRoot() {
   html += authHiddenInput();
   html += F("<button type=\"submit\">Wake workstation</button>");
   html += F("<a class=\"button\" href=\"");
-  html += statusJsonUrl;
+  html += htmlEscape(statusJsonUrl);
   html += F("\">Status JSON</a></form></section>");
   html += F("<section><dl><dt>MAC</dt><dd><code>");
   html += htmlEscape(TARGET_MAC);
@@ -2470,6 +2507,64 @@ void handleWake() {
                   jsonEscape(lastWakeResult) + "\",\"usb\":\"" + jsonEscape(lastUsbWakeResult) + "\"}");
   }
 #endif
+}
+
+void handleStatsUrlPost() {
+  if (!requestIsAuthenticated()) {
+    sendAuthFailure();
+    return;
+  }
+
+  String submitted = server.arg("statsurl");
+  submitted.trim();
+  if (submitted.length() > 0 && !submitted.startsWith("http://") && !submitted.startsWith("https://")) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"invalid statsurl\"}");
+    return;
+  }
+
+  settings.statsUrl = submitted;
+  saveSettings();
+  lastStatsCheckMs = 0;
+  server.send(200, "application/json",
+              String("{\"ok\":true,\"stats_url\":\"") + jsonEscape(settings.statsUrl) + "\"}");
+}
+
+void handleBrightness() {
+  if (!requestIsAuthenticated()) {
+    sendAuthFailure();
+    return;
+  }
+
+  if (!server.hasArg("value")) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"missing value\"}");
+    return;
+  }
+
+  String raw = server.arg("value");
+  raw.trim();
+  if (raw.length() == 0) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"invalid value\"}");
+    return;
+  }
+  for (size_t i = 0; i < raw.length(); i++) {
+    if (!isDigit(static_cast<unsigned char>(raw[i]))) {
+      server.send(400, "application/json", "{\"ok\":false,\"error\":\"invalid value\"}");
+      return;
+    }
+  }
+
+  const int parsed = raw.toInt();
+  if (parsed < 0 || parsed > 100) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"value out of range\"}");
+    return;
+  }
+
+  displayBrightnessPercent = static_cast<uint8_t>(parsed);
+  saveSettings();
+  setDisplayBacklight(screenEnabled);
+  requestDisplayRefresh(true);
+  server.send(200, "application/json",
+              String("{\"ok\":true,\"brightness\":") + String(displayBrightnessPercent) + "}");
 }
 
 void handleStatus() {
@@ -2518,6 +2613,9 @@ void setupWebServer() {
   server.on("/config", HTTP_POST, handleConfigPost);
   server.on("/wake", HTTP_GET, handleWake);
   server.on("/wake", HTTP_POST, handleWake);
+  server.on("/stats-url", HTTP_POST, handleStatsUrlPost);
+  server.on("/brightness", HTTP_GET, handleBrightness);
+  server.on("/brightness", HTTP_POST, handleBrightness);
   server.on("/status", HTTP_GET, handleStatus);
   server.onNotFound([]() {
     server.send(404, "text/plain", "Not found");
@@ -2527,18 +2625,15 @@ void setupWebServer() {
 
 void startConfigPortal() {
   configMode = true;
+  WiFi.mode(WIFI_AP_STA);
   const String apSsid = setupApSsid();
   const String apPassword = setupApPassword();
 
-  if (WiFi.status() == WL_CONNECTED) {
-    WiFi.mode(WIFI_AP_STA);
-  } else {
-    WiFi.mode(WIFI_AP_STA);
-  }
   const bool apStarted = apPassword.length() > 0
                            ? WiFi.softAP(apSsid.c_str(), apPassword.c_str())
                            : WiFi.softAP(apSsid.c_str());
   dnsServer.start(53, "*", WiFi.softAPIP());
+  setScreenEnabled(true);
 
   Serial.println(F("Starting setup access point."));
   Serial.printf("SSID: %s\n", apSsid.c_str());
@@ -2581,6 +2676,7 @@ void setup() {
   applyCompiledLocalSecrets();
 
   const bool forceSetup = digitalRead(BUTTON_PIN) == LOW;
+  forceSetupMode = forceSetup;
   if (settingsNeedSetup() || forceSetup) {
     startConfigPortal();
   } else {

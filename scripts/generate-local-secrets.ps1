@@ -142,7 +142,7 @@ function Get-CurrentWirelessTargetInfo {
 
         $ipValue = Convert-IPv4ToUInt32 -Address $unicast.Address
         $maskValue = Convert-IPv4ToUInt32 -Address $unicast.IPv4Mask
-        $broadcastValue = $ipValue -bor (-bnot $maskValue)
+        $broadcastValue = [uint32]($ipValue -bor ($maskValue -bxor [uint32]0xFFFFFFFF))
 
         return @{
             Mac = Format-MacAddress -Address $nic.GetPhysicalAddress()
